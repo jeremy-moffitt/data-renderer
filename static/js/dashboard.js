@@ -9,6 +9,51 @@ const svg = document.querySelector("#line-chart");
 const svgNamespace = "http://www.w3.org/2000/svg";
 let requestSequence = 0;
 let currentFilters = [];
+let chartPoints = [];
+
+const chartTooltip = document.createElement("div");
+chartTooltip.className = "chart-tooltip";
+chartTooltip.setAttribute("role", "tooltip");
+chartTooltip.hidden = true;
+document.body.append(chartTooltip);
+
+function moveChartTooltip(event) {
+  chartTooltip.hidden = false;
+  const tooltipRect = chartTooltip.getBoundingClientRect();
+  const left = event.clientX + 12 + tooltipRect.width <= window.innerWidth
+    ? event.clientX + 12
+    : event.clientX - tooltipRect.width - 12;
+  const top = event.clientY + 12 + tooltipRect.height <= window.innerHeight
+    ? event.clientY + 12
+    : event.clientY - tooltipRect.height - 12;
+  chartTooltip.style.left = `${Math.max(8, left)}px`;
+  chartTooltip.style.top = `${Math.max(8, top)}px`;
+}
+
+svg.addEventListener("pointermove", (event) => {
+  if (!chartPoints.length) return;
+  const transform = svg.getScreenCTM();
+  if (!transform) return;
+
+  const pointer = svg.createSVGPoint();
+  pointer.x = event.clientX;
+  pointer.y = event.clientY;
+  const position = pointer.matrixTransform(transform.inverse());
+  const nearest = chartPoints.reduce((best, point) => {
+    const distance = (point.x - position.x) ** 2 + (point.y - position.y) ** 2;
+    return distance < best.distance ? { point, distance } : best;
+  }, { point: null, distance: 18 ** 2 });
+
+  if (!nearest.point) {
+    chartTooltip.hidden = true;
+    return;
+  }
+  chartTooltip.textContent = nearest.point.tooltip;
+  moveChartTooltip(event);
+});
+svg.addEventListener("pointerleave", () => {
+  chartTooltip.hidden = true;
+});
 
 function appendSvgElement(parent, name, attributes = {}, text = "") {
   const element = document.createElementNS(svgNamespace, name);
@@ -37,7 +82,16 @@ function renderLineChart(chart) {
   const formatY = (value) => chart.yAxis.format === "percent"
     ? `${Math.round(value * 100)}%`
     : `${Number(value.toFixed(2))}`;
+  const formatPointValue = (value) => {
+    if (chart.yAxis.format === "percent") {
+      return `${Number((value * 100).toFixed(2))}%`;
+    }
+    const unitMatch = chart.yAxis.label.match(/\(([^)]+)\)/);
+    const unit = unitMatch ? unitMatch[1] : chart.yAxis.label;
+    return `${Number(value.toFixed(3))} ${unit}`;
+  };
 
+  chartPoints = [];
   svg.replaceChildren();
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("aria-label", `${chart.title} line chart`);
@@ -124,9 +178,11 @@ function renderLineChart(chart) {
         fill: series.color,
         class: "series-point",
       });
-      if (series.pointLabels && series.pointLabels[index]) {
-        appendSvgElement(point, "title", {}, series.pointLabels[index]);
-      }
+      const tooltip = series.pointLabels && series.pointLabels[index]
+        ? series.pointLabels[index]
+        : `${chart.labels[index]} — ${series.name}: ${formatPointValue(value)}`;
+      appendSvgElement(point, "title", {}, tooltip);
+      chartPoints.push({ x: x(index), y: y(value), tooltip });
     });
   });
 
