@@ -70,6 +70,20 @@ datasets/us_cities_temps/Highest temperature on record through 2015 by US City.c
 Select a city in the dashboard to see its record-high temperature for each
 month. The annual maximum column is not plotted.
 
+## Download the U.S. gas prices data
+
+Download the monthly U.S. retail gasoline prices CSV from the
+[U.S. Energy Information Administration](https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=EMM_EPM0_PTE_NUS_DPG&f=M),
+then place it at:
+
+```text
+datasets/gas_prices/U.S._All_Grades_All_Formulations_Retail_Gasoline_Prices.csv
+```
+
+Select **U.S. Gas Prices** in the dashboard to view monthly prices in dollars
+per gallon. The CSV's first four lines contain source metadata; the renderer
+reads the month-and-price table that follows.
+
 ## Data and calculations
 
 The election CSV is the source. The dashboard uses the `party_simplified`

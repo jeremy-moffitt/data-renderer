@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import csv
+import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from app import create_app
 
@@ -20,6 +22,7 @@ class DashboardApiTests(unittest.TestCase):
         self.assertIn("us_presidential_elections", dataset_ids)
         self.assertIn("nba_games", dataset_ids)
         self.assertIn("us_cities_temps", dataset_ids)
+        self.assertIn("gas_prices", dataset_ids)
 
     def test_national_chart_has_expected_years_and_party_series(self) -> None:
         response = self.client.get("/api/datasets/us_presidential_elections")
@@ -131,6 +134,39 @@ class DashboardApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("Unknown city", response.json["error"])
+
+    def test_gas_prices_chart_is_chronological_and_uses_dollars_per_gallon(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_file = Path(temp_dir) / "gas_prices.csv"
+            with data_file.open("w", encoding="utf-8", newline="") as csv_file:
+                csv.writer(csv_file).writerows(
+                    [
+                        ["U.S. All Grades All Formulations Retail Gasoline Prices"],
+                        ["https://example.test/gas-prices"],
+                        ["Test fixture metadata"],
+                        ["Data source: test fixture"],
+                        [
+                            "Month",
+                            "U.S. All Grades All Formulations Retail Gasoline Prices  "
+                            "Dollars per Gallon",
+                        ],
+                        ["Aug 2024", "3.8"],
+                        ["Jul 2024", "3.5"],
+                        ["Jun 2024", "3.6"],
+                    ]
+                )
+            with patch(
+                "data_renderer.renderers.gas_prices.DATA_FILE",
+                data_file,
+            ):
+                response = self.client.get("/api/datasets/gas_prices")
+
+        self.assertEqual(response.status_code, 200)
+        chart = response.json["chart"]
+        self.assertEqual(chart["labels"], ["Jun 2024", "Jul 2024", "Aug 2024"])
+        self.assertEqual(chart["series"][0]["values"], [3.6, 3.5, 3.8])
+        self.assertIn("dollars per gallon", chart["yAxis"]["label"])
+        self.assertEqual(response.json["filters"], [])
 
     def test_unknown_dataset_is_not_found(self) -> None:
         response = self.client.get("/api/datasets/not_registered")
