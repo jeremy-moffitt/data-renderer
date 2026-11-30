@@ -96,3 +96,9 @@ and line-chart renderer support datasets with multiple filters.
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+GitHub Actions runs this command for every pull request, using small generated
+datasets so CI does not depend on the separately downloaded data files. To
+block merges when the tests fail, configure a branch protection rule for the
+default branch in GitHub **Settings → Branches** and require the **Unit tests**
+status check to pass.
