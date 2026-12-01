@@ -27,6 +27,12 @@ python app.py
 
 Open <http://127.0.0.1:5000>.
 
+## Chart layouts
+
+Use the layout buttons in the top-right corner to switch between one full-size
+chart, one large chart above three smaller charts, and a four-chart quadrant
+view. Each chart has its own dataset selector and filters.
+
 ## Download the election data
 
 The election CSV is not included in this repository. Download
