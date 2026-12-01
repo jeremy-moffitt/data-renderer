@@ -40,15 +40,15 @@
         </div>
       </header>
 
-      <section class="panel" aria-label="Dataset visualization">
+      <section class="panel" aria-label="Chart visualization">
         <p id="status" class="status" role="status" aria-live="polite"></p>
         <div id="chart-grid" class="chart-grid layout-single">
           {% for index in range(4) %}
           <article class="chart-card" data-chart-index="{{ index }}" {% if index > 0 %}hidden{% endif %}>
             <div class="controls">
               <label class="control">
-                <span>Dataset</span>
-                <select class="dataset-select" aria-label="Dataset for chart {{ index + 1 }}"></select>
+                <span>Chart or dataset</span>
+                <select class="visualization-select" aria-label="Chart or dataset for chart {{ index + 1 }}"></select>
               </label>
               <div class="filter-controls"></div>
             </div>
