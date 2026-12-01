@@ -33,6 +33,10 @@ Use the layout buttons in the top-right corner to switch between one full-size
 chart, one large chart above three smaller charts, and a four-chart quadrant
 view. Each chart has its own dataset selector and filters.
 
+Choose **Pac-Man pie chart** under Renderers to show Pac-Man in yellow and a
+black 60-degree **Not Pac-Man** slice centered on the right side of the pie.
+This built-in chart is independent of the dataset files and API.
+
 ## Download the election data
 
 The election CSV is not included in this repository. Download

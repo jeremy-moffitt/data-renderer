@@ -4,7 +4,7 @@ const layoutButtons = document.querySelectorAll(".layout-button");
 const chartCards = [...document.querySelectorAll(".chart-card")];
 const charts = chartCards.map((card) => ({
   card,
-  datasetSelect: card.querySelector(".dataset-select"),
+  visualizationSelect: card.querySelector(".visualization-select"),
   filterControls: card.querySelector(".filter-controls"),
   description: card.querySelector(".dataset-description"),
   status: card.querySelector(".chart-status"),
@@ -17,6 +17,7 @@ const charts = chartCards.map((card) => ({
 
 const svgNamespace = "http://www.w3.org/2000/svg";
 const chartPointsBySvg = new WeakMap();
+const pacmanPieId = "pacman-pie";
 
 const chartTooltip = document.createElement("div");
 chartTooltip.className = "chart-tooltip";
@@ -217,11 +218,66 @@ function renderLineChart(svg, chart) {
   chartPointsBySvg.set(svg, chartPoints);
 }
 
+function renderPacmanPie(svg) {
+  const width = 960;
+  const height = 490;
+  const centerX = 480;
+  const centerY = 225;
+  const radius = 175;
+  const startAngle = -30 * Math.PI / 180;
+  const endAngle = 30 * Math.PI / 180;
+  const startX = centerX + radius * Math.cos(startAngle);
+  const startY = centerY + radius * Math.sin(startAngle);
+  const endX = centerX + radius * Math.cos(endAngle);
+  const endY = centerY + radius * Math.sin(endAngle);
+
+  svg.replaceChildren();
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("aria-label", "Pie chart: Pac-Man 83.3 percent, Not Pac-Man 16.7 percent");
+  appendSvgElement(svg, "circle", {
+    cx: centerX,
+    cy: centerY,
+    r: radius,
+    fill: "#ffd43b",
+  });
+  appendSvgElement(svg, "path", {
+    d: `M ${centerX} ${centerY} L ${startX} ${startY} A ${radius} ${radius} 0 0 1 ${endX} ${endY} Z`,
+    fill: "#111111",
+  });
+
+  appendSvgElement(svg, "rect", {
+    x: 345,
+    y: 440,
+    width: 14,
+    height: 14,
+    fill: "#ffd43b",
+  });
+  appendSvgElement(svg, "text", {
+    x: 367,
+    y: 452,
+    class: "legend-label",
+  }, "Pac-Man — 83.3%");
+  appendSvgElement(svg, "rect", {
+    x: 540,
+    y: 440,
+    width: 14,
+    height: 14,
+    fill: "#111111",
+  });
+  appendSvgElement(svg, "text", {
+    x: 562,
+    y: 452,
+    class: "legend-label",
+  }, "Not Pac-Man — 16.7%");
+  chartPointsBySvg.set(svg, []);
+}
+
 async function loadDataset(chart) {
   const sequence = ++chart.requestSequence;
-  const datasetId = chart.datasetSelect.value;
+  const datasetId = chart.visualizationSelect.value;
   if (!datasetId) return;
 
+  chart.hasLoaded = false;
   const query = new URLSearchParams();
   for (const filter of chart.currentFilters) {
     query.set(filter.id, filter.select.value);
@@ -268,6 +324,25 @@ async function loadDataset(chart) {
   }
 }
 
+function selectVisualization(chart) {
+  chart.currentFilters = [];
+  chart.filterControls.replaceChildren();
+  chart.hasLoaded = false;
+  if (chart.visualizationSelect.value === pacmanPieId) {
+    chart.requestSequence += 1;
+    chart.description.textContent = "Pac-Man makes up five-sixths of the pie; Not Pac-Man is the 60° wedge on the right.";
+    chart.chartTitle.textContent = "Pac-Man";
+    chart.status.textContent = "";
+    renderPacmanPie(chart.svg);
+    chart.chartArea.hidden = false;
+    chart.hasLoaded = true;
+    return;
+  }
+
+  chart.description.textContent = "";
+  loadDataset(chart);
+}
+
 function setLayout(layout) {
   chartGrid.className = `chart-grid layout-${layout}`;
   layoutButtons.forEach((button) => {
@@ -277,7 +352,7 @@ function setLayout(layout) {
   const visibleCount = layout === "single" ? 1 : charts.length;
   charts.forEach((chart, index) => {
     chart.card.hidden = index >= visibleCount;
-    if (index < visibleCount && !chart.hasLoaded) loadDataset(chart);
+    if (index < visibleCount && !chart.hasLoaded) selectVisualization(chart);
   });
 }
 
@@ -286,23 +361,23 @@ async function initialize() {
     const response = await fetch("/api/datasets");
     const datasets = await response.json();
     if (!response.ok) throw new Error("Unable to load available datasets.");
-    if (!datasets.length) {
-      status.textContent = "No datasets are registered yet.";
-      return;
-    }
-
     charts.forEach((chart) => {
-      chart.datasetSelect.replaceChildren(...datasets.map((dataset) => {
+      const datasetGroup = document.createElement("optgroup");
+      datasetGroup.label = "Datasets";
+      datasetGroup.append(...datasets.map((dataset) => {
         const option = document.createElement("option");
         option.value = dataset.id;
         option.textContent = dataset.name;
         return option;
       }));
-      chart.datasetSelect.addEventListener("change", () => {
-        chart.currentFilters = [];
-        chart.filterControls.replaceChildren();
-        loadDataset(chart);
-      });
+      const rendererGroup = document.createElement("optgroup");
+      rendererGroup.label = "Renderers";
+      const pacmanOption = document.createElement("option");
+      pacmanOption.value = pacmanPieId;
+      pacmanOption.textContent = "Pac-Man pie chart";
+      rendererGroup.append(pacmanOption);
+      chart.visualizationSelect.replaceChildren(datasetGroup, rendererGroup);
+      chart.visualizationSelect.addEventListener("change", () => selectVisualization(chart));
     });
     layoutButtons.forEach((button) => {
       button.addEventListener("click", () => setLayout(button.dataset.layout));
