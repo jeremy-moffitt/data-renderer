@@ -1,15 +1,22 @@
-const datasetSelect = document.querySelector("#dataset-select");
-const filterControls = document.querySelector("#filter-controls");
-const description = document.querySelector("#dataset-description");
 const status = document.querySelector("#status");
-const chartArea = document.querySelector("#chart-area");
-const chartTitle = document.querySelector("#chart-title");
-const svg = document.querySelector("#line-chart");
+const chartGrid = document.querySelector("#chart-grid");
+const layoutButtons = document.querySelectorAll(".layout-button");
+const chartCards = [...document.querySelectorAll(".chart-card")];
+const charts = chartCards.map((card) => ({
+  card,
+  datasetSelect: card.querySelector(".dataset-select"),
+  filterControls: card.querySelector(".filter-controls"),
+  description: card.querySelector(".dataset-description"),
+  status: card.querySelector(".chart-status"),
+  chartArea: card.querySelector(".chart-area"),
+  chartTitle: card.querySelector(".chart-title"),
+  svg: card.querySelector(".line-chart"),
+  currentFilters: [],
+  requestSequence: 0,
+}));
 
 const svgNamespace = "http://www.w3.org/2000/svg";
-let requestSequence = 0;
-let currentFilters = [];
-let chartPoints = [];
+const chartPointsBySvg = new WeakMap();
 
 const chartTooltip = document.createElement("div");
 chartTooltip.className = "chart-tooltip";
@@ -30,30 +37,33 @@ function moveChartTooltip(event) {
   chartTooltip.style.top = `${Math.max(8, top)}px`;
 }
 
-svg.addEventListener("pointermove", (event) => {
-  if (!chartPoints.length) return;
-  const transform = svg.getScreenCTM();
-  if (!transform) return;
+for (const chart of charts) {
+  chart.svg.addEventListener("pointermove", (event) => {
+    const chartPoints = chartPointsBySvg.get(chart.svg) || [];
+    if (!chartPoints.length) return;
+    const transform = chart.svg.getScreenCTM();
+    if (!transform) return;
 
-  const pointer = svg.createSVGPoint();
-  pointer.x = event.clientX;
-  pointer.y = event.clientY;
-  const position = pointer.matrixTransform(transform.inverse());
-  const nearest = chartPoints.reduce((best, point) => {
-    const distance = (point.x - position.x) ** 2 + (point.y - position.y) ** 2;
-    return distance < best.distance ? { point, distance } : best;
-  }, { point: null, distance: 18 ** 2 });
+    const pointer = chart.svg.createSVGPoint();
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    const position = pointer.matrixTransform(transform.inverse());
+    const nearest = chartPoints.reduce((best, point) => {
+      const distance = (point.x - position.x) ** 2 + (point.y - position.y) ** 2;
+      return distance < best.distance ? { point, distance } : best;
+    }, { point: null, distance: 18 ** 2 });
 
-  if (!nearest.point) {
+    if (!nearest.point) {
+      chartTooltip.hidden = true;
+      return;
+    }
+    chartTooltip.textContent = nearest.point.tooltip;
+    moveChartTooltip(event);
+  });
+  chart.svg.addEventListener("pointerleave", () => {
     chartTooltip.hidden = true;
-    return;
-  }
-  chartTooltip.textContent = nearest.point.tooltip;
-  moveChartTooltip(event);
-});
-svg.addEventListener("pointerleave", () => {
-  chartTooltip.hidden = true;
-});
+  });
+}
 
 function appendSvgElement(parent, name, attributes = {}, text = "") {
   const element = document.createElementNS(svgNamespace, name);
@@ -65,7 +75,7 @@ function appendSvgElement(parent, name, attributes = {}, text = "") {
   return element;
 }
 
-function renderLineChart(chart) {
+function renderLineChart(svg, chart) {
   const width = 960;
   const height = 490;
   const left = 72;
@@ -91,7 +101,7 @@ function renderLineChart(chart) {
     return `${Number(value.toFixed(3))} ${unit}`;
   };
 
-  chartPoints = [];
+  const chartPoints = [];
   svg.replaceChildren();
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("aria-label", `${chart.title} line chart`);
@@ -204,29 +214,30 @@ function renderLineChart(chart) {
     }, series.name);
     legendX += 27 + series.name.length * 8 + 34;
   });
+  chartPointsBySvg.set(svg, chartPoints);
 }
 
-async function loadDataset() {
-  const sequence = ++requestSequence;
-  const datasetId = datasetSelect.value;
+async function loadDataset(chart) {
+  const sequence = ++chart.requestSequence;
+  const datasetId = chart.datasetSelect.value;
   if (!datasetId) return;
 
   const query = new URLSearchParams();
-  for (const filter of currentFilters) {
+  for (const filter of chart.currentFilters) {
     query.set(filter.id, filter.select.value);
   }
   const suffix = query.size ? `?${query}` : "";
-  status.textContent = "Loading chart…";
-  chartArea.hidden = true;
+  chart.status.textContent = "Loading chart…";
+  chart.chartArea.hidden = true;
 
   try {
     const response = await fetch(`/api/datasets/${encodeURIComponent(datasetId)}${suffix}`);
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "Unable to load this dataset.");
-    if (sequence !== requestSequence) return;
+    if (sequence !== chart.requestSequence) return;
 
-    description.textContent = payload.description;
-    currentFilters = payload.filters.map((filter) => {
+    chart.description.textContent = payload.description;
+    chart.currentFilters = payload.filters.map((filter) => {
       const label = document.createElement("label");
       label.className = "control";
       const labelText = document.createElement("span");
@@ -240,20 +251,34 @@ async function loadDataset() {
         element.selected = option.value === filter.value;
         return element;
       }));
-      select.addEventListener("change", loadDataset);
+      select.addEventListener("change", () => loadDataset(chart));
       label.append(labelText, select);
       return { id: filter.id, select, label };
     });
-    filterControls.replaceChildren(...currentFilters.map((filter) => filter.label));
+    chart.filterControls.replaceChildren(...chart.currentFilters.map((filter) => filter.label));
 
-    chartTitle.textContent = payload.chart.title;
-    renderLineChart(payload.chart);
-    chartArea.hidden = false;
-    status.textContent = "";
+    chart.chartTitle.textContent = payload.chart.title;
+    renderLineChart(chart.svg, payload.chart);
+    chart.chartArea.hidden = false;
+    chart.status.textContent = "";
+    chart.hasLoaded = true;
   } catch (error) {
-    if (sequence !== requestSequence) return;
-    status.textContent = error.message;
+    if (sequence !== chart.requestSequence) return;
+    chart.status.textContent = error.message;
   }
+}
+
+function setLayout(layout) {
+  chartGrid.className = `chart-grid layout-${layout}`;
+  layoutButtons.forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.layout === layout));
+  });
+
+  const visibleCount = layout === "single" ? 1 : charts.length;
+  charts.forEach((chart, index) => {
+    chart.card.hidden = index >= visibleCount;
+    if (index < visibleCount && !chart.hasLoaded) loadDataset(chart);
+  });
 }
 
 async function initialize() {
@@ -266,18 +291,23 @@ async function initialize() {
       return;
     }
 
-    datasetSelect.replaceChildren(...datasets.map((dataset) => {
-      const option = document.createElement("option");
-      option.value = dataset.id;
-      option.textContent = dataset.name;
-      return option;
-    }));
-    datasetSelect.addEventListener("change", () => {
-      currentFilters = [];
-      filterControls.replaceChildren();
-      loadDataset();
+    charts.forEach((chart) => {
+      chart.datasetSelect.replaceChildren(...datasets.map((dataset) => {
+        const option = document.createElement("option");
+        option.value = dataset.id;
+        option.textContent = dataset.name;
+        return option;
+      }));
+      chart.datasetSelect.addEventListener("change", () => {
+        chart.currentFilters = [];
+        chart.filterControls.replaceChildren();
+        loadDataset(chart);
+      });
     });
-    await loadDataset();
+    layoutButtons.forEach((button) => {
+      button.addEventListener("click", () => setLayout(button.dataset.layout));
+    });
+    setLayout("single");
   } catch (error) {
     status.textContent = error.message;
   }
