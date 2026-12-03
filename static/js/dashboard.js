@@ -18,6 +18,7 @@ const charts = chartCards.map((card) => ({
 const svgNamespace = "http://www.w3.org/2000/svg";
 const chartPointsBySvg = new WeakMap();
 const pacmanPieId = "pacman-pie";
+const electionPieId = "election-pie";
 
 const chartTooltip = document.createElement("div");
 chartTooltip.className = "chart-tooltip";
@@ -272,6 +273,123 @@ function renderPacmanPie(svg) {
   chartPointsBySvg.set(svg, []);
 }
 
+function renderElectionPie(svg, chart, year) {
+  const width = 960;
+  const height = 490;
+  const centerX = 480;
+  const centerY = 215;
+  const radius = 165;
+  const yearIndex = chart.labels.indexOf(year);
+  const shares = chart.series.map((series) => ({
+    name: series.name,
+    color: series.color,
+    value: Math.max(0, series.values[yearIndex] || 0),
+  }));
+  const total = shares.reduce((sum, party) => sum + party.value, 0);
+  const formatPercent = (value) => `${((total ? value / total : 0) * 100).toFixed(1)}%`;
+
+  svg.replaceChildren();
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute(
+    "aria-label",
+    `Pie chart: ${shares.map((party) => `${party.name} ${formatPercent(party.value)}`).join(", ")}`,
+  );
+
+  let startAngle = -Math.PI / 2;
+  shares.forEach((party) => {
+    if (!party.value || !total) return;
+    const share = party.value / total;
+    const endAngle = startAngle + share * 2 * Math.PI;
+    if (share === 1) {
+      const circle = appendSvgElement(svg, "circle", {
+        cx: centerX,
+        cy: centerY,
+        r: radius,
+        fill: party.color,
+      });
+      appendSvgElement(circle, "title", {}, `${party.name}: 100%`);
+    } else {
+      const startX = centerX + radius * Math.cos(startAngle);
+      const startY = centerY + radius * Math.sin(startAngle);
+      const endX = centerX + radius * Math.cos(endAngle);
+      const endY = centerY + radius * Math.sin(endAngle);
+      const slice = appendSvgElement(svg, "path", {
+        d: `M ${centerX} ${centerY} L ${startX} ${startY} A ${radius} ${radius} 0 ${share > 0.5 ? 1 : 0} 1 ${endX} ${endY} Z`,
+        fill: party.color,
+      });
+      appendSvgElement(
+        slice,
+        "title",
+        {},
+        `${party.name}: ${formatPercent(party.value)}`,
+      );
+    }
+    startAngle = endAngle;
+  });
+
+  const columnWidth = width / shares.length;
+  shares.forEach((party, index) => {
+    const x = index * columnWidth + (columnWidth - 150) / 2;
+    appendSvgElement(svg, "rect", {
+      x,
+      y: 430,
+      width: 14,
+      height: 14,
+      fill: party.color,
+    });
+    appendSvgElement(svg, "text", {
+      x: x + 21,
+      y: 442,
+      class: "legend-label",
+    }, `${party.name} — ${formatPercent(party.value)}`);
+  });
+  chartPointsBySvg.set(svg, []);
+}
+
+async function loadElectionPie(chart) {
+  const sequence = ++chart.requestSequence;
+  chart.status.textContent = "Loading chart…";
+  chart.chartArea.hidden = true;
+
+  try {
+    const response = await fetch("/api/datasets/us_presidential_elections");
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Unable to load election data.");
+    if (sequence !== chart.requestSequence) return;
+
+    const electionChart = payload.chart;
+    const yearSelect = document.createElement("select");
+    yearSelect.setAttribute("aria-label", "Election year");
+    yearSelect.replaceChildren(...electionChart.labels.map((year) => {
+      const option = document.createElement("option");
+      option.value = year;
+      option.textContent = year;
+      return option;
+    }));
+    yearSelect.value = electionChart.labels[electionChart.labels.length - 1];
+    yearSelect.addEventListener("change", () => {
+      chart.chartTitle.textContent = `Presidential vote share — United States, ${yearSelect.value}`;
+      renderElectionPie(chart.svg, electionChart, yearSelect.value);
+    });
+    const label = document.createElement("label");
+    label.className = "control";
+    const labelText = document.createElement("span");
+    labelText.textContent = "Election year";
+    label.append(labelText, yearSelect);
+    chart.filterControls.replaceChildren(label);
+
+    chart.description.textContent = "National party vote share for the selected U.S. presidential election.";
+    chart.chartTitle.textContent = `Presidential vote share — United States, ${yearSelect.value}`;
+    renderElectionPie(chart.svg, electionChart, yearSelect.value);
+    chart.chartArea.hidden = false;
+    chart.status.textContent = "";
+    chart.hasLoaded = true;
+  } catch (error) {
+    if (sequence !== chart.requestSequence) return;
+    chart.status.textContent = error.message;
+  }
+}
+
 async function loadDataset(chart) {
   const sequence = ++chart.requestSequence;
   const datasetId = chart.visualizationSelect.value;
@@ -339,6 +457,11 @@ function selectVisualization(chart) {
     return;
   }
 
+  if (chart.visualizationSelect.value === electionPieId) {
+    loadElectionPie(chart);
+    return;
+  }
+
   chart.description.textContent = "";
   loadDataset(chart);
 }
@@ -376,6 +499,10 @@ async function initialize() {
       pacmanOption.value = pacmanPieId;
       pacmanOption.textContent = "Pac-Man pie chart";
       rendererGroup.append(pacmanOption);
+      const electionPieOption = document.createElement("option");
+      electionPieOption.value = electionPieId;
+      electionPieOption.textContent = "U.S. Presidential Election pie chart";
+      rendererGroup.append(electionPieOption);
       chart.visualizationSelect.replaceChildren(datasetGroup, rendererGroup);
       chart.visualizationSelect.addEventListener("change", () => selectVisualization(chart));
     });
