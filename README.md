@@ -29,6 +29,26 @@ python app.py
 
 Open <http://127.0.0.1:5000>.
 
+## Run with Docker
+
+Download the dataset CSVs described below into `datasets/`, then build the
+image from the repository root:
+
+```powershell
+docker build -t data-renderer .
+```
+
+Start the container, publish its port, and mount the local datasets read-only:
+
+```powershell
+docker run --rm -p 5000:5000 -v "${PWD}\datasets:/app/datasets:ro" data-renderer
+```
+
+Open <http://127.0.0.1:5000>. Dataset files are not included in the image and
+are loaded when the app starts, so all four CSVs must be available in the
+mounted directory. The image serves the app with Waitress; the local
+development command above continues to use Flask's built-in server.
+
 ## Chart layouts
 
 Use the layout buttons in the top-right corner to switch between one full-size
