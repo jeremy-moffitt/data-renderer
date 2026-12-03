@@ -3,6 +3,8 @@
 A Python web dashboard for exploring datasets with a reusable line-chart view.
 It includes U.S. presidential vote share and NBA team scoring data.
 
+<img src="data-renderer-screenshot.jpg" alt="Data Renderer dashboard showing election, temperature, and pie charts" width="800">
+
 ## Run locally
 
 Requirements: Python 3.10 or newer.
@@ -36,6 +38,10 @@ view. Each chart has its own dataset selector and filters.
 Choose **Pac-Man pie chart** under Renderers to show Pac-Man in yellow and a
 black 60-degree **Not Pac-Man** slice centered on the right side of the pie.
 This built-in chart is independent of the dataset files and API.
+
+Choose **U.S. Presidential Election pie chart** under Renderers to see the
+national party vote shares for an election. Use its election-year dropdown to
+choose a year; the latest election is selected by default.
 
 ## Download the election data
 
