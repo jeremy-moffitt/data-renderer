@@ -23,6 +23,77 @@ class DashboardApiTests(unittest.TestCase):
         self.assertIn("nba_games", dataset_ids)
         self.assertIn("us_cities_temps", dataset_ids)
         self.assertIn("gas_prices", dataset_ids)
+        self.assertIn("book_sales", dataset_ids)
+
+    def test_book_sales_excludes_rows_with_blank_book_names(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_file = Path(temp_dir) / "books.csv"
+            with data_file.open("w", encoding="utf-8", newline="") as csv_file:
+                csv.writer(csv_file).writerows(
+                    [
+                        [
+                            "index",
+                            "Publishing Year",
+                            "Book_ratings_count",
+                            "Author",
+                            "Book Name",
+                            "Publisher ",
+                        ],
+                        [
+                            "0",
+                            "2015.0",
+                            "120",
+                            "A Very Long Author Name That Exceeds The Fifty Character Limit",
+                            "Example Book",
+                            "Example Press",
+                        ],
+                        ["1", "2016.0", "10", "Example Author", "", "Example Press"],
+                        ["2", "2017.0", "11", "Example Author", "   ", "Example Press"],
+                    ]
+                )
+            with patch(
+                "data_renderer.renderers.book_sales.DATA_FILE",
+                data_file,
+            ):
+                response = self.client.get("/api/datasets/book_sales")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json
+        self.assertEqual(payload["filters"], [])
+        self.assertEqual(
+            payload["table"]["columns"],
+            [
+                {"key": "Book Name", "label": "Book Name", "type": "text"},
+                {"key": "index", "label": "index", "type": "number"},
+                {
+                    "key": "Publishing Year",
+                    "label": "Publishing Year",
+                    "type": "number",
+                },
+                {
+                    "key": "Book_ratings_count",
+                    "label": "Book_ratings_count",
+                    "type": "number",
+                },
+                {"key": "Author", "label": "Author", "type": "text"},
+                {"key": "Publisher", "label": "Publisher", "type": "text"},
+            ],
+        )
+        self.assertEqual(
+            payload["table"]["rows"],
+            [
+                {
+                    "index": "0",
+                    "Publishing Year": "2015",
+                    "Book_ratings_count": "120",
+                    "Author": (
+                        "A Very Long Author Name That Exceeds The Fifty Character Limit"
+                    ),
+                    "Book Name": "Example Book",
+                    "Publisher": "Example Press",
+                }
+            ],
+        )
 
     def test_national_chart_has_expected_years_and_party_series(self) -> None:
         response = self.client.get("/api/datasets/us_presidential_elections")

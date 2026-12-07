@@ -1,7 +1,8 @@
 # Data Renderer
 
-A Python web dashboard for exploring datasets with a reusable line-chart view.
-It includes U.S. presidential vote share and NBA team scoring data.
+A Python web dashboard for exploring datasets with reusable chart and table
+views. It includes U.S. presidential vote share, NBA team scoring, and book
+sales data.
 
 <img src="data-renderer-screenshot.jpg" alt="Data Renderer dashboard showing election, temperature, and pie charts" width="800">
 
@@ -45,15 +46,15 @@ docker run --rm -p 5000:5000 -v "${PWD}\datasets:/app/datasets:ro" data-renderer
 ```
 
 Open <http://127.0.0.1:5000>. Dataset files are not included in the image and
-are loaded when the app starts, so all four CSVs must be available in the
+are loaded when the app starts, so all five CSVs must be available in the
 mounted directory. The image serves the app with Waitress; the local
 development command above continues to use Flask's built-in server.
 
-## Chart layouts
+## Layouts
 
 Use the layout buttons in the top-right corner to switch between one full-size
-chart, one large chart above three smaller charts, and a four-chart quadrant
-view. Each chart has its own dataset selector and filters.
+view, one large view above three smaller views, and a four-view quadrant view.
+Each view has its own dataset selector and filters.
 
 Choose **Pac-Man pie chart** under Renderers to show Pac-Man in yellow and a
 black 60-degree **Not Pac-Man** slice centered on the right side of the pie.
@@ -120,6 +121,21 @@ Select **U.S. Gas Prices** in the dashboard to view monthly prices in dollars
 per gallon. The CSV's first four lines contain source metadata; the renderer
 reads the month-and-price table that follows.
 
+## Download the book sales data
+
+Download `Books_Data_Clean.csv` from the
+[Books Sales and Ratings Kaggle dataset](https://www.kaggle.com/datasets/thedevastator/books-sales-and-ratings)
+(a free Kaggle account may be required), then place it at:
+
+```text
+datasets/book_sales/Books_Data_Clean.csv
+```
+
+The source is also recorded in `datasets/book_sales/sources.txt`. Select
+**Book Sales** in the dashboard to search across rows, sort by any column, and
+show or hide columns. The table scrolls within its available space when rows or
+columns overflow.
+
 ## Data and calculations
 
 The election CSV is the source. The dashboard uses the `party_simplified`
@@ -130,16 +146,20 @@ across all included states and the District of Columbia for each election year.
 NBA scores come from `homeScore` and `awayScore`; games are grouped using their
 team IDs so franchise relocations and name changes stay together.
 
+Book sales rows and fields are displayed from the downloaded CSV; numeric
+columns sort numerically.
+
 The source page is recorded in `datasets/us_presidential_elections/sources.txt`.
 
 ## Add a dataset
 
-The browser chart is data-driven: it accepts category labels, named colored
-series, axis descriptions, and optional select filters. To add a
-dataset, implement a loader following the `Dataset` contract in
-`data_renderer/registry.py`, return the same payload shape as the existing
-renderers, and register it in `data_renderer/registry.py`. The dataset selector
-and line-chart renderer support datasets with multiple filters.
+The browser supports line-chart payloads with category labels, named colored
+series, axis descriptions, and optional select filters, as well as table
+payloads with typed columns and rows. To add a dataset, implement a loader
+following the `Dataset` contract in `data_renderer/registry.py`, return the
+appropriate payload shape, and register it in `data_renderer/registry.py`. The
+dataset selector and line-chart renderer support datasets with multiple
+filters.
 
 ## Tests
 
