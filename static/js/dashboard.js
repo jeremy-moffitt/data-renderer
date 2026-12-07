@@ -10,6 +10,11 @@ const charts = chartCards.map((card) => ({
   status: card.querySelector(".chart-status"),
   chartArea: card.querySelector(".chart-area"),
   chartTitle: card.querySelector(".chart-title"),
+  tableArea: card.querySelector(".table-area"),
+  tableTitle: card.querySelector(".table-title"),
+  tableControls: card.querySelector(".table-controls"),
+  tableScroll: card.querySelector(".table-scroll"),
+  tableRowCount: card.querySelector(".table-row-count"),
   svg: card.querySelector(".line-chart"),
   currentFilters: [],
   requestSequence: 0,
@@ -401,8 +406,9 @@ async function loadDataset(chart) {
     query.set(filter.id, filter.select.value);
   }
   const suffix = query.size ? `?${query}` : "";
-  chart.status.textContent = "Loading chart…";
+  chart.status.textContent = "Loading visualization…";
   chart.chartArea.hidden = true;
+  chart.tableArea.hidden = true;
 
   try {
     const response = await fetch(`/api/datasets/${encodeURIComponent(datasetId)}${suffix}`);
@@ -411,6 +417,13 @@ async function loadDataset(chart) {
     if (sequence !== chart.requestSequence) return;
 
     chart.description.textContent = payload.description;
+    if (payload.table) {
+      renderTable(chart, payload.table);
+      chart.status.textContent = "";
+      chart.hasLoaded = true;
+      return;
+    }
+
     chart.currentFilters = payload.filters.map((filter) => {
       const label = document.createElement("label");
       label.className = "control";
@@ -442,9 +455,164 @@ async function loadDataset(chart) {
   }
 }
 
+function renderTable(chart, tableData) {
+  const { columns, rows } = tableData;
+  const visibleColumns = new Set(
+    columns.filter((column) => column.key !== "index").map((column) => column.key),
+  );
+  let sortColumn = null;
+  let sortDirection = 1;
+  let searchTerm = "";
+
+  chart.tableTitle.textContent = tableData.title;
+  chart.tableControls.replaceChildren();
+
+  const searchLabel = document.createElement("label");
+  searchLabel.className = "control";
+  const searchLabelText = document.createElement("span");
+  searchLabelText.textContent = "Filter rows";
+  const searchInput = document.createElement("input");
+  searchInput.type = "search";
+  searchInput.setAttribute("aria-label", "Filter book sales rows");
+  searchLabel.append(searchLabelText, searchInput);
+
+  const columnPicker = document.createElement("details");
+  columnPicker.className = "column-picker";
+  const columnSummary = document.createElement("summary");
+  columnSummary.textContent = "Show/hide columns";
+  columnPicker.append(columnSummary);
+  const columnOptions = document.createElement("div");
+  columnOptions.className = "column-options";
+  columnPicker.append(columnOptions);
+
+  const table = document.createElement("table");
+  table.className = "data-table";
+  const caption = document.createElement("caption");
+  caption.className = "visually-hidden";
+  caption.textContent = tableData.title;
+  const head = document.createElement("thead");
+  const headerRow = document.createElement("tr");
+  const body = document.createElement("tbody");
+  const headers = new Map();
+  columns.forEach((column) => {
+    const header = document.createElement("th");
+    header.scope = "col";
+    header.hidden = !visibleColumns.has(column.key);
+    header.setAttribute("aria-sort", "none");
+    const sortButton = document.createElement("button");
+    sortButton.type = "button";
+    sortButton.className = "table-sort";
+    sortButton.textContent = column.label;
+    sortButton.addEventListener("click", () => {
+      if (sortColumn === column.key) {
+        sortDirection *= -1;
+      } else {
+        sortColumn = column.key;
+        sortDirection = 1;
+      }
+      updateRows();
+    });
+    header.append(sortButton);
+    headerRow.append(header);
+    headers.set(column.key, header);
+
+    const optionLabel = document.createElement("label");
+    optionLabel.className = "column-option";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = visibleColumns.has(column.key);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) {
+        visibleColumns.add(column.key);
+      } else {
+        visibleColumns.delete(column.key);
+      }
+      updateColumnVisibility();
+    });
+    optionLabel.append(checkbox, document.createTextNode(column.label));
+    columnOptions.append(optionLabel);
+  });
+  head.append(headerRow);
+  table.append(caption, head, body);
+
+  function updateColumnVisibility() {
+    columns.forEach((column, index) => {
+      const visible = visibleColumns.has(column.key);
+      headers.get(column.key).hidden = !visible;
+      for (const row of body.rows) {
+        row.cells[index].hidden = !visible;
+      }
+    });
+  }
+
+  function updateRows() {
+    const filteredRows = rows.filter((row) => searchTerm === ""
+      || columns.some((column) => String(row[column.key] ?? "")
+        .toLocaleLowerCase()
+        .includes(searchTerm)));
+    if (sortColumn) {
+      const column = columns.find((item) => item.key === sortColumn);
+      filteredRows.sort((left, right) => {
+        const leftValue = left[sortColumn] ?? "";
+        const rightValue = right[sortColumn] ?? "";
+        if (!leftValue || !rightValue) {
+          return leftValue ? -1 : rightValue ? 1 : 0;
+        }
+        const comparison = column.type === "number"
+          ? Number(leftValue) - Number(rightValue)
+          : String(leftValue).localeCompare(String(rightValue), undefined, {
+            numeric: true,
+            sensitivity: "base",
+          });
+        return comparison * sortDirection;
+      });
+    }
+
+    body.replaceChildren();
+    filteredRows.forEach((row) => {
+      const tableRow = document.createElement("tr");
+      columns.forEach((column) => {
+        const cell = document.createElement("td");
+        const value = row[column.key] ?? "";
+        if (["Book Name", "Author"].includes(column.key) && value.length > 50) {
+          cell.className = "data-cell-compact";
+          cell.title = value;
+          cell.textContent = `${value.slice(0, 47)}...`;
+        } else {
+          cell.textContent = value;
+        }
+        cell.hidden = !visibleColumns.has(column.key);
+        tableRow.append(cell);
+      });
+      body.append(tableRow);
+    });
+    columns.forEach((column) => {
+      const header = headers.get(column.key);
+      header.setAttribute(
+        "aria-sort",
+        column.key !== sortColumn
+          ? "none"
+          : sortDirection === 1 ? "ascending" : "descending",
+      );
+    });
+    chart.tableRowCount.textContent =
+      `Showing ${filteredRows.length} of ${rows.length} rows`;
+  }
+
+  searchInput.addEventListener("input", () => {
+    searchTerm = searchInput.value.trim().toLocaleLowerCase();
+    updateRows();
+  });
+  chart.tableControls.append(searchLabel, columnPicker);
+  chart.tableScroll.replaceChildren(table);
+  chart.tableArea.hidden = false;
+  updateRows();
+}
+
 function selectVisualization(chart) {
   chart.currentFilters = [];
   chart.filterControls.replaceChildren();
+  chart.tableArea.hidden = true;
   chart.hasLoaded = false;
   if (chart.visualizationSelect.value === pacmanPieId) {
     chart.requestSequence += 1;

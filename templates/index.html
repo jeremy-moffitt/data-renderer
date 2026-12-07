@@ -15,13 +15,13 @@
           <h1>Data dashboard</h1>
           <p class="intro">Choose datasets and explore their stories.</p>
         </div>
-        <div class="layout-controls" role="group" aria-label="Chart layout">
-          <button class="layout-button" type="button" data-layout="single" aria-label="Single chart layout" aria-pressed="true">
+        <div class="layout-controls" role="group" aria-label="Visualization layout">
+          <button class="layout-button" type="button" data-layout="single" aria-label="Single visualization layout" aria-pressed="true">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="1"></rect>
             </svg>
           </button>
-          <button class="layout-button" type="button" data-layout="featured" aria-label="One large chart above three smaller charts" aria-pressed="false">
+          <button class="layout-button" type="button" data-layout="featured" aria-label="One large visualization above three smaller visualizations" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="3" y="3" width="18" height="10" rx="1"></rect>
               <rect x="3" y="15" width="5" height="6" rx="1"></rect>
@@ -29,7 +29,7 @@
               <rect x="16" y="15" width="5" height="6" rx="1"></rect>
             </svg>
           </button>
-          <button class="layout-button" type="button" data-layout="quadrants" aria-label="Four chart quadrant layout" aria-pressed="false">
+          <button class="layout-button" type="button" data-layout="quadrants" aria-label="Four visualization quadrant layout" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="3" y="3" width="8" height="8" rx="1"></rect>
               <rect x="13" y="3" width="8" height="8" rx="1"></rect>
@@ -40,7 +40,7 @@
         </div>
       </header>
 
-      <section class="panel" aria-label="Chart visualization">
+      <section class="panel" aria-label="Data visualization">
         <p id="status" class="status" role="status" aria-live="polite"></p>
         <div id="chart-grid" class="chart-grid layout-single">
           {% for index in range(4) %}
@@ -48,7 +48,7 @@
             <div class="controls">
               <label class="control">
                 <span>Chart or dataset</span>
-                <select class="visualization-select" aria-label="Chart or dataset for chart {{ index + 1 }}"></select>
+                <select class="visualization-select" aria-label="Visualization or dataset for view {{ index + 1 }}"></select>
               </label>
               <div class="filter-controls"></div>
             </div>
@@ -60,11 +60,17 @@
                 <svg class="line-chart" role="img"></svg>
               </div>
             </div>
+            <div class="table-area" hidden>
+              <h2 class="table-title"></h2>
+              <div class="table-controls"></div>
+              <div class="table-scroll"></div>
+              <p class="table-row-count" aria-live="polite"></p>
+            </div>
           </article>
           {% endfor %}
         </div>
       </section>
-      <footer>Choose a dataset and its filters to explore each chart.</footer>
+      <footer>Choose a dataset and its filters to explore each view.</footer>
     </main>
     <script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
   </body>
