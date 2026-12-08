@@ -54,10 +54,11 @@ development command above continues to use Flask's built-in server.
 
 Use the layout buttons in the top-right corner to switch between one full-size
 view, one large view above three smaller views, and a four-view quadrant view.
-Each view has its own dataset selector and filters.
+Use the sun and moon buttons beside the layout controls to switch between light
+and dark mode. Each view has its own dataset selector and filters.
 
 Choose **Pac-Man pie chart** under Renderers to show Pac-Man in yellow and a
-black 60-degree **Not Pac-Man** slice centered on the right side of the pie.
+contrasting 60-degree **Not Pac-Man** slice centered on the right side of the pie.
 This built-in chart is independent of the dataset files and API.
 
 Choose **U.S. Presidential Election pie chart** under Renderers to see the
