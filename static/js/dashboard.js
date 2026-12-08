@@ -1,6 +1,7 @@
 const status = document.querySelector("#status");
 const chartGrid = document.querySelector("#chart-grid");
 const layoutButtons = document.querySelectorAll(".layout-button");
+const themeButtons = document.querySelectorAll(".theme-button");
 const chartCards = [...document.querySelectorAll(".chart-card")];
 const charts = chartCards.map((card) => ({
   card,
@@ -24,6 +25,15 @@ const svgNamespace = "http://www.w3.org/2000/svg";
 const chartPointsBySvg = new WeakMap();
 const pacmanPieId = "pacman-pie";
 const electionPieId = "election-pie";
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content =
+    theme === "dark" ? "#111827" : "#f5f7fb";
+  themeButtons.forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.theme === theme));
+  });
+}
 
 const chartTooltip = document.createElement("div");
 chartTooltip.className = "chart-tooltip";
@@ -249,6 +259,7 @@ function renderPacmanPie(svg) {
   appendSvgElement(svg, "path", {
     d: `M ${centerX} ${centerY} L ${startX} ${startY} A ${radius} ${radius} 0 0 1 ${endX} ${endY} Z`,
     fill: "#111111",
+    class: "pacman-not-slice",
   });
 
   appendSvgElement(svg, "rect", {
@@ -269,6 +280,7 @@ function renderPacmanPie(svg) {
     width: 14,
     height: 14,
     fill: "#111111",
+    class: "pacman-not-slice",
   });
   appendSvgElement(svg, "text", {
     x: 562,
@@ -311,6 +323,7 @@ function renderElectionPie(svg, chart, year) {
         cy: centerY,
         r: radius,
         fill: party.color,
+        class: "election-pie-slice",
       });
       appendSvgElement(circle, "title", {}, `${party.name}: 100%`);
     } else {
@@ -321,6 +334,7 @@ function renderElectionPie(svg, chart, year) {
       const slice = appendSvgElement(svg, "path", {
         d: `M ${centerX} ${centerY} L ${startX} ${startY} A ${radius} ${radius} 0 ${share > 0.5 ? 1 : 0} 1 ${endX} ${endY} Z`,
         fill: party.color,
+        class: "election-pie-slice",
       });
       appendSvgElement(
         slice,
@@ -676,6 +690,9 @@ async function initialize() {
     });
     layoutButtons.forEach((button) => {
       button.addEventListener("click", () => setLayout(button.dataset.layout));
+    });
+    themeButtons.forEach((button) => {
+      button.addEventListener("click", () => setTheme(button.dataset.theme));
     });
     setLayout("single");
   } catch (error) {
