@@ -16,15 +16,28 @@ const charts = chartCards.map((card) => ({
   tableControls: card.querySelector(".table-controls"),
   tableScroll: card.querySelector(".table-scroll"),
   tableRowCount: card.querySelector(".table-row-count"),
+  cryptoPricesArea: card.querySelector(".crypto-prices-area"),
+  cryptoPricesTitle: card.querySelector(".crypto-prices-title"),
+  cryptoPriceGrid: card.querySelector(".crypto-price-grid"),
+  cryptoHistoryChart: card.querySelector(".crypto-history-chart"),
+  cryptoPricesUpdated: card.querySelector(".crypto-prices-updated"),
   svg: card.querySelector(".line-chart"),
   currentFilters: [],
   requestSequence: 0,
+  cryptoRefreshTimer: null,
 }));
 
 const svgNamespace = "http://www.w3.org/2000/svg";
 const chartPointsBySvg = new WeakMap();
 const pacmanPieId = "pacman-pie";
 const electionPieId = "election-pie";
+const cryptoPricesId = "crypto-prices";
+const cryptoHistorySeries = [
+  { id: "bitcoin", name: "Bitcoin", color: "#f7931a" },
+  { id: "ethereum", name: "Ethereum", color: "#627eea" },
+  { id: "usd-coin", name: "USD Coin", color: "#2775ca" },
+  { id: "tether", name: "Tether", color: "#26a17b" },
+];
 
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
@@ -78,6 +91,20 @@ for (const chart of charts) {
     moveChartTooltip(event);
   });
   chart.svg.addEventListener("pointerleave", () => {
+    chartTooltip.hidden = true;
+  });
+  chart.cryptoHistoryChart.addEventListener("pointermove", (event) => {
+    const point = event.target instanceof Element
+      ? event.target.closest(".crypto-history-point")
+      : null;
+    if (!point) {
+      chartTooltip.hidden = true;
+      return;
+    }
+    chartTooltip.textContent = point.dataset.tooltip;
+    moveChartTooltip(event);
+  });
+  chart.cryptoHistoryChart.addEventListener("pointerleave", () => {
     chartTooltip.hidden = true;
   });
 }
@@ -409,6 +436,173 @@ async function loadElectionPie(chart) {
   }
 }
 
+async function loadCryptoPrices(chart) {
+  const sequence = ++chart.requestSequence;
+  chart.description.textContent =
+    "Live USD prices for Bitcoin, Ethereum, USD Coin, and Tether. Values update once per minute.";
+  chart.cryptoPricesTitle.textContent = "Cryptocurrency prices";
+  chart.status.textContent = "Loading prices…";
+  chart.cryptoPricesArea.hidden = true;
+  chart.chartArea.hidden = true;
+  chart.tableArea.hidden = true;
+  chart.cryptoPriceGrid.replaceChildren();
+
+  let requestInFlight = false;
+  const refresh = async () => {
+    if (requestInFlight || sequence !== chart.requestSequence) return;
+    requestInFlight = true;
+    try {
+      const response = await fetch("/api/renderers/crypto-prices");
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Unable to load cryptocurrency prices.");
+      if (sequence !== chart.requestSequence) return;
+
+      const priceCards = payload.prices.map((price) => {
+        const item = document.createElement("div");
+        item.className = "crypto-price";
+        const name = document.createElement("dt");
+        name.textContent = price.name;
+        const value = document.createElement("dd");
+        value.textContent = new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: "USD",
+          maximumFractionDigits: 2,
+        }).format(price.usd);
+        item.append(name, value);
+        return item;
+      });
+      chart.cryptoPriceGrid.replaceChildren(...priceCards);
+      renderCryptoHistory(chart.cryptoHistoryChart, payload.history);
+      chart.cryptoPricesUpdated.textContent =
+        `Updated ${new Date(payload.updatedAt).toLocaleTimeString()} · Values update once per minute.`;
+      chart.cryptoPricesArea.hidden = false;
+      chart.status.textContent = "";
+      chart.hasLoaded = true;
+    } catch (error) {
+      if (sequence !== chart.requestSequence) return;
+      chart.status.textContent = error.message;
+    } finally {
+      requestInFlight = false;
+    }
+  };
+
+  await refresh();
+  if (sequence === chart.requestSequence) {
+    chart.cryptoRefreshTimer = window.setInterval(refresh, 60_000);
+  }
+}
+
+function renderCryptoHistory(svg, history) {
+  const width = 960;
+  const height = 432;
+  const left = 150;
+  const right = 940;
+  const top = 18;
+  const laneHeight = 96;
+  const x = (index) => left + (history.length < 2
+    ? (right - left) / 2
+    : index * (right - left) / (history.length - 1));
+
+  svg.replaceChildren();
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("aria-label", "USD price history for four cryptocurrencies — recent values");
+
+  cryptoHistorySeries.forEach((series, seriesIndex) => {
+    const laneTop = top + seriesIndex * laneHeight;
+    const laneBottom = laneTop + laneHeight - 22;
+    const values = history
+      .map((point) => point.prices[series.id])
+      .filter((value) => Number.isFinite(value));
+    if (!values.length) return;
+
+    const minimum = Math.min(...values);
+    const maximum = Math.max(...values);
+    const padding = maximum === minimum
+      ? Math.max(Math.abs(minimum) * 0.001, 0.000001)
+      : (maximum - minimum) * 0.12;
+    const y = (value) => laneBottom
+      - ((value - (minimum - padding)) / (maximum - minimum + 2 * padding))
+        * (laneBottom - laneTop);
+    const formatPrice = (value) => new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: value < 2 ? 4 : 2,
+    }).format(value);
+
+    appendSvgElement(svg, "text", {
+      x: 8,
+      y: laneTop + 16,
+      class: "crypto-history-label",
+    }, series.name);
+    appendSvgElement(svg, "text", {
+      x: 8,
+      y: laneTop + 34,
+      class: "crypto-history-axis",
+    }, formatPrice(maximum));
+    appendSvgElement(svg, "text", {
+      x: 8,
+      y: laneBottom,
+      class: "crypto-history-axis",
+    }, formatPrice(minimum));
+    appendSvgElement(svg, "line", {
+      x1: left,
+      y1: laneTop,
+      x2: right,
+      y2: laneTop,
+      class: "crypto-history-grid",
+    });
+
+    const points = history
+      .map((point, index) => ({
+        index,
+        value: point.prices[series.id],
+        timestamp: point.timestamp,
+      }))
+      .filter((point) => Number.isFinite(point.value));
+    const path = points
+      .map((point, index) =>
+        `${index === 0 ? "M" : "L"} ${x(point.index)} ${y(point.value)}`)
+      .join(" ");
+    appendSvgElement(svg, "path", {
+      d: path,
+      class: "crypto-history-line",
+      stroke: series.color,
+    });
+    points.forEach((point) => {
+      const circle = appendSvgElement(svg, "circle", {
+        cx: x(point.index),
+        cy: y(point.value),
+        r: 4,
+        fill: series.color,
+        class: "crypto-history-point",
+        "data-tooltip": `${series.name}: ${formatPrice(point.value)} at ${new Date(point.timestamp).toLocaleTimeString()}`,
+      });
+      appendSvgElement(
+        circle,
+        "title",
+        {},
+        `${series.name}: ${formatPrice(point.value)} at ${new Date(point.timestamp).toLocaleTimeString()}`,
+      );
+    });
+  });
+
+  const firstTimestamp = history[0]?.timestamp;
+  const lastTimestamp = history[history.length - 1]?.timestamp;
+  if (firstTimestamp && lastTimestamp) {
+    appendSvgElement(svg, "text", {
+      x: left,
+      y: height - 3,
+      class: "crypto-history-axis",
+    }, new Date(firstTimestamp).toLocaleTimeString());
+    appendSvgElement(svg, "text", {
+      x: right,
+      y: height - 3,
+      "text-anchor": "end",
+      class: "crypto-history-axis",
+    }, new Date(lastTimestamp).toLocaleTimeString());
+  }
+}
+
 async function loadDataset(chart) {
   const sequence = ++chart.requestSequence;
   const datasetId = chart.visualizationSelect.value;
@@ -624,9 +818,14 @@ function renderTable(chart, tableData) {
 }
 
 function selectVisualization(chart) {
+  if (chart.cryptoRefreshTimer !== null) {
+    window.clearInterval(chart.cryptoRefreshTimer);
+    chart.cryptoRefreshTimer = null;
+  }
   chart.currentFilters = [];
   chart.filterControls.replaceChildren();
   chart.tableArea.hidden = true;
+  chart.cryptoPricesArea.hidden = true;
   chart.hasLoaded = false;
   if (chart.visualizationSelect.value === pacmanPieId) {
     chart.requestSequence += 1;
@@ -641,6 +840,11 @@ function selectVisualization(chart) {
 
   if (chart.visualizationSelect.value === electionPieId) {
     loadElectionPie(chart);
+    return;
+  }
+
+  if (chart.visualizationSelect.value === cryptoPricesId) {
+    loadCryptoPrices(chart);
     return;
   }
 
@@ -684,7 +888,10 @@ async function initialize() {
       const electionPieOption = document.createElement("option");
       electionPieOption.value = electionPieId;
       electionPieOption.textContent = "U.S. Presidential Election pie chart";
-      rendererGroup.append(electionPieOption);
+      const cryptoPricesOption = document.createElement("option");
+      cryptoPricesOption.value = cryptoPricesId;
+      cryptoPricesOption.textContent = "Live cryptocurrency prices";
+      rendererGroup.append(electionPieOption, cryptoPricesOption);
       chart.visualizationSelect.replaceChildren(datasetGroup, rendererGroup);
       chart.visualizationSelect.addEventListener("change", () => selectVisualization(chart));
     });

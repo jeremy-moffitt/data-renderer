@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import csv
+import json
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
 from app import create_app
+from data_renderer.renderers.crypto_prices import CryptoPriceHistory
 
 
 class DashboardApiTests(unittest.TestCase):
@@ -243,6 +246,80 @@ class DashboardApiTests(unittest.TestCase):
         response = self.client.get("/api/datasets/not_registered")
 
         self.assertEqual(response.status_code, 404)
+
+    def test_crypto_prices_use_required_coins_and_usd(self) -> None:
+        prices = {
+            "bitcoin": {"usd": 60000},
+            "ethereum": {"usd": 3000},
+            "usd-coin": {"usd": 1},
+            "tether": {"usd": 1},
+        }
+        with patch(
+            "data_renderer.renderers.crypto_prices.urlopen",
+            return_value=BytesIO(json.dumps(prices).encode("utf-8")),
+        ) as open_url:
+            response = self.client.get("/api/renderers/crypto-prices")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [(price["id"], price["usd"]) for price in response.json["prices"]],
+            [
+                ("bitcoin", 60000),
+                ("ethereum", 3000),
+                ("usd-coin", 1),
+                ("tether", 1),
+            ],
+        )
+        request = open_url.call_args.args[0]
+        self.assertEqual(
+            request.full_url,
+            "https://api.coingecko.com/api/v3/simple/price"
+            "?ids=bitcoin%2Cethereum%2Cusd-coin%2Ctether&vs_currencies=usd",
+        )
+        self.assertEqual(open_url.call_args.kwargs["timeout"], 10)
+
+    def test_crypto_prices_are_sampled_once_per_minute_and_history_expires(self) -> None:
+        from datetime import timezone
+
+        start = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)
+        calls = []
+        snapshot = {
+            "updatedAt": start.isoformat(),
+            "prices": [
+                {"id": coin_id, "name": coin_id, "usd": 1.0}
+                for coin_id in ("bitcoin", "ethereum", "usd-coin", "tether")
+            ],
+        }
+
+        def load_snapshot():
+            calls.append(None)
+            return snapshot
+
+        history = CryptoPriceHistory(loader=load_snapshot)
+        first = history._load_at(start)
+        cached = history._load_at(start.replace(second=59))
+        refreshed = history._load_at(start.replace(minute=1))
+        expired = history._load_at(start + timedelta(hours=1, seconds=1))
+
+        self.assertEqual(len(first["history"]), 1)
+        self.assertEqual(cached["updatedAt"], first["updatedAt"])
+        self.assertEqual(len(refreshed["history"]), 2)
+        self.assertEqual(len(expired["history"]), 2)
+        self.assertEqual(len(calls), 3)
+        self.assertGreaterEqual(
+            datetime.fromisoformat(expired["history"][0]["timestamp"]),
+            start + timedelta(seconds=1),
+        )
+
+    def test_crypto_prices_report_invalid_api_data(self) -> None:
+        with patch(
+            "data_renderer.renderers.crypto_prices.urlopen",
+            return_value=BytesIO(b'{"bitcoin":{"usd":60000}}'),
+        ):
+            response = self.client.get("/api/renderers/crypto-prices")
+
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("Ethereum", response.json["error"])
 
 
 if __name__ == "__main__":
