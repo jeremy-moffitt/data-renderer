@@ -299,6 +299,97 @@ footer {
   display: none;
 }
 
+.crypto-prices-area {
+  margin-top: 10px;
+}
+
+.crypto-prices-area[hidden] {
+  display: none;
+}
+
+.crypto-prices-title {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.crypto-price-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.crypto-price {
+  padding: 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--table-heading);
+}
+
+.crypto-price dt {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.crypto-price dd {
+  margin: 8px 0 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.crypto-history-title {
+  margin: 22px 0 8px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.crypto-history-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.crypto-history-label,
+.crypto-history-axis {
+  fill: var(--text-muted);
+  font-family: inherit;
+}
+
+.crypto-history-label {
+  font-size: 13px;
+}
+
+.crypto-history-axis {
+  font-size: 11px;
+}
+
+.crypto-history-grid {
+  stroke: var(--grid-line);
+  stroke-width: 1;
+}
+
+.crypto-history-line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.crypto-history-point {
+  stroke: var(--surface);
+  stroke-width: 2;
+  cursor: pointer;
+}
+
+.crypto-prices-updated {
+  margin: 12px 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
 .table-title {
   margin: 0 0 8px;
   font-size: 1.1rem;
@@ -522,6 +613,11 @@ footer {
 :root[data-theme="dark"] .series-line,
 :root[data-theme="dark"] .series-point,
 :root[data-theme="dark"] .legend-line {
+  filter: brightness(1.3);
+}
+
+:root[data-theme="dark"] .crypto-history-line,
+:root[data-theme="dark"] .crypto-history-point {
   filter: brightness(1.3);
 }
 

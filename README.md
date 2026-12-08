@@ -65,6 +65,11 @@ Choose **U.S. Presidential Election pie chart** under Renderers to see the
 national party vote shares for an election. Use its election-year dropdown to
 choose a year; the latest election is selected by default.
 
+Choose **Live cryptocurrency prices** under Renderers to see the current USD
+prices for Bitcoin, Ethereum, USD Coin, and Tether. Prices refresh once per
+minute from CoinGecko. A line graph below the current prices shows the samples
+collected while the app is running, retaining up to the latest 60 minutes.
+
 ## Download the election data
 
 The election CSV is not included in this repository. Download
